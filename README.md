@@ -12,7 +12,7 @@ Built as a Software Engineering course project.
 
 | Layer     | Technology                                                    |
 |-----------|---------------------------------------------------------------|
-| Frontend  | HTML5, CSS3, Vanilla JavaScript (no framework), SVG charts    |
+| Frontend  | React 18 + Vite, CSS3, SVG charts                             |
 | Backend   | Node.js + Express (REST API)                                  |
 | Database  | SQLite (file: `peak_forge.db`)                                |
 | Auth      | JWT (7-day tokens) + bcrypt password hashing                  |
@@ -22,11 +22,18 @@ Built as a Software Engineering course project.
 ```bash
 cd backend
 npm install
-npm start          # serves the API and the frontend on http://localhost:3000
+npm start          # serves the API and the built React app on http://localhost:3000
 ```
 
-Open <http://localhost:3000/auth.html> — the Express server serves the
-frontend files from the project root, so there is no separate frontend build.
+Open <http://localhost:3000/> — the Express server serves `frontend/dist` and `/api/*`.
+For frontend development with hot reload:
+
+```bash
+cd frontend
+npm install
+npm run dev        # Vite dev server on http://localhost:5173 (proxies /api to :3000)
+npm run build      # updates frontend/dist
+```
 
 Demo accounts (password: `123456`):
 
@@ -43,16 +50,21 @@ dialog whose "خرید اشتراک" action flips the account tier (simulated pa
 
 ```
 Peak-Forge/
-├── auth.html               # ورود، ثبت‌نام و بازیابی رمز عبور
-├── athlete/                # صفحه‌های یکپارچه‌ی ورزشکار (exercise, diet, chat, profile)
-├── coach/                  # صفحه‌های یکپارچه‌ی مربی (athletes, programs, chat, profile)
-├── css/                    # استایل‌ها (athlete-*.css، coach-*.css، auth.css)
-├── js/                     # اسکریپت‌ها (api.js، auth.js، athlete-*.js، coach-*.js)
-├── icons/                  # آیکون‌های ناوبری
+├── frontend/               # React + Vite SPA
+│   ├── index.html
+│   ├── vite.config.js
+│   ├── dist/               # خروجی بیلد‌شده‌ی React (سروشده توسط Express)
+│   └── src/
+│       ├── App.jsx         # مدیریت احراز هویت، سبد خرید، دیالوگ‌ها و Sheetها
+│       ├── api.js          # ارتباط متمرکز با API و توکن JWT
+│       ├── styles/app.css  # استایل یکپارچه‌ی دارک/نارنجی
+│       ├── components/     # PremiumModal, SearchBox, SheetModal (پروفایل، لیگ، فروشگاه، سبد)
+│       └── pages/          # AuthPage, AthleteApp, CoachApp
+├── icons/                  # آیکون‌های ناوبری و ماژول‌ها
 ├── docs/                   # user stories، قرارداد API، نمودارهای طراحی، پروتوتایپ
 └── backend/
     └── src/
-        ├── server.js       # Express bootstrap, mounts /api/* and serves ../ statically
+        ├── server.js       # Express bootstrap, mounts /api/* and serves frontend/dist
         ├── db.js           # SQLite connection (PRAGMA foreign_keys=ON), schema init
         ├── game.js         # XP awarding helpers
         ├── middleware/
@@ -65,11 +77,13 @@ Peak-Forge/
             ├── workouts.js # programs, exercises (CRUD + copy), assignments, exercise
             │               # logs, per-set details, coach athlete list
             ├── diet.js     # diet plans, meals (with kcal/alt), assignments, meal logs
-            ├── chat.js     # conversations, direct messages, group forums, unread,
-            │               # priority messages with answered-flow
-            └── coach.js    # athlete dashboard (adherence, weight delta, records),
-                            # add-by-email with free-tier cap, category tagging,
-                            # settings, weekly schedule, honors
+            ├── chat.js     # conversations, direct messages, group forums + members,
+            │               # unread, priority messages with answered-flow
+            ├── coach.js    # athlete dashboard (adherence, weight delta, records),
+            │               # add-by-email with free-tier cap, category tagging,
+            │               # settings, weekly schedule, honors
+            └── social.js   # search, public profiles, coaching requests (request/accept/reject),
+                            # competitive leagues, coach storefront & cart orders, athlete medals
 ```
 
 ### Database schema (main tables)
@@ -80,7 +94,8 @@ auto-populated when a program/diet is assigned) · `programs` → `exercises` ·
 `exercise_logs` / `meal_logs` (daily ticks, XP-award flags) · `exercise_sets`
 (per-set weight/reps) · `weight_logs` (weight + body fat) · `personal_records` ·
 `messages` (DMs + forum posts, priority/read/answered) · `forums` ·
-`athlete_game` (XP) · `coach_settings` · `coach_schedule` · `coach_honors`.
+`athlete_game` (XP) · `coach_settings` · `coach_schedule` · `coach_honors` ·
+`coaching_requests` · `store_products` · `store_orders` · `athlete_medals`.
 
 ### How adherence is measured
 

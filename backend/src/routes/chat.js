@@ -313,6 +313,37 @@ router.post('/forums/:id/messages', authMiddleware, async (req, res) => {
   }
 });
 
+// GET /api/chat/forums/:id/members — list members of a forum (coach + linked athletes)
+router.get('/forums/:id/members', authMiddleware, async (req, res) => {
+  try {
+    const forum = await canAccessForum(req.user, req.params.id);
+    if (!forum) return res.status(404).json({ error: 'تالار یافت نشد یا دسترسی ندارید.' });
+
+    const coach = await dbAsync.get(
+      `SELECT u.id, u.first_name, u.last_name, u.role, u.city, u.tier, cp.certifications AS history
+       FROM users u LEFT JOIN coach_profiles cp ON cp.user_id = u.id
+       WHERE u.id = ?`,
+      [forum.coach_id]
+    );
+    const athletes = await dbAsync.all(
+      `SELECT u.id, u.first_name, u.last_name, u.role, u.city, u.tier, ca.category
+       FROM coach_athletes ca JOIN users u ON u.id = ca.athlete_id
+       WHERE ca.coach_id = ?
+       ORDER BY u.first_name, u.last_name`,
+      [forum.coach_id]
+    );
+
+    const members = [
+      ...(coach ? [{ ...coach, name: fullName(coach) }] : []),
+      ...athletes.map((a) => ({ ...a, name: fullName(a) })),
+    ];
+    return res.json({ forum: { id: forum.id, name: forum.name }, members });
+  } catch (err) {
+    console.error('GET forum members error:', err);
+    return res.status(500).json({ error: 'خطای سرور.' });
+  }
+});
+
 // GET /api/chat/unread — total unread DM count (for nav badges)
 router.get('/unread', authMiddleware, async (req, res) => {
   try {

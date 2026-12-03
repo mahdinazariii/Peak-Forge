@@ -330,6 +330,57 @@ async function initDb() {
     )
   `);
 
+  // Athlete <-> Coach coaching requests (request / accept / reject / cancel)
+  await dbAsync.run(`
+    CREATE TABLE IF NOT EXISTS coaching_requests (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      athlete_id INTEGER NOT NULL,
+      coach_id   INTEGER NOT NULL,
+      status     TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'accepted', 'rejected', 'cancelled')),
+      ack        INTEGER DEFAULT 0,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY(athlete_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY(coach_id)   REFERENCES users(id) ON DELETE CASCADE
+    )
+  `);
+
+  // Coach storefront products
+  await dbAsync.run(`
+    CREATE TABLE IF NOT EXISTS store_products (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      coach_id   INTEGER NOT NULL,
+      name       TEXT NOT NULL,
+      price      INTEGER NOT NULL DEFAULT 0,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY(coach_id) REFERENCES users(id) ON DELETE CASCADE
+    )
+  `);
+
+  // Simulated store orders placed by users
+  await dbAsync.run(`
+    CREATE TABLE IF NOT EXISTS store_orders (
+      id            INTEGER PRIMARY KEY AUTOINCREMENT,
+      buyer_id      INTEGER NOT NULL,
+      items_json    TEXT NOT NULL,
+      total         INTEGER NOT NULL DEFAULT 0,
+      tracking_code TEXT NOT NULL,
+      created_at    DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY(buyer_id) REFERENCES users(id) ON DELETE CASCADE
+    )
+  `);
+
+  // Athlete personal honors / medals (editable from profile)
+  await dbAsync.run(`
+    CREATE TABLE IF NOT EXISTS athlete_medals (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      athlete_id INTEGER NOT NULL,
+      title      TEXT NOT NULL,
+      detail     TEXT DEFAULT '',
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY(athlete_id) REFERENCES users(id) ON DELETE CASCADE
+    )
+  `);
+
   // anti-farming flags: XP is awarded only the first time per item/day
   try {
     await dbAsync.run(`ALTER TABLE exercise_logs ADD COLUMN xp_awarded INTEGER DEFAULT 0`);
