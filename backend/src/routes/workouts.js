@@ -87,6 +87,23 @@ router.delete('/programs/:id', authMiddleware, async (req, res) => {
 // GET /api/workouts/programs/:id/exercises — list exercises for a program
 router.get('/programs/:id/exercises', authMiddleware, async (req, res) => {
   try {
+    const prog = await dbAsync.get('SELECT id, coach_id FROM programs WHERE id = ?', [req.params.id]);
+    if (!prog) return res.status(404).json({ error: 'برنامه یافت نشد.' });
+
+    if (req.user.role === 'coach') {
+      if (prog.coach_id !== req.user.id) {
+        return res.status(403).json({ error: 'دسترسی به برنامه‌ی مربی دیگر مجاز نیست.' });
+      }
+    } else {
+      const assigned = await dbAsync.get(
+        'SELECT id FROM program_assignments WHERE program_id = ? AND athlete_id = ?',
+        [req.params.id, req.user.id]
+      );
+      if (!assigned) {
+        return res.status(403).json({ error: 'این برنامه برای شما ارسال نشده است.' });
+      }
+    }
+
     const exercises = await dbAsync.all(
       `SELECT * FROM exercises WHERE program_id = ? ORDER BY day_index ASC, sort_order ASC`,
       [req.params.id]
@@ -103,6 +120,13 @@ router.post('/programs/:id/exercises', authMiddleware, async (req, res) => {
   try {
     if (req.user.role !== 'coach') {
       return res.status(403).json({ error: 'فقط مربیان می‌توانند حرکت اضافه کنند.' });
+    }
+    const prog = await dbAsync.get(
+      'SELECT id FROM programs WHERE id = ? AND coach_id = ?',
+      [req.params.id, req.user.id]
+    );
+    if (!prog) {
+      return res.status(404).json({ error: 'برنامه یافت نشد یا متعلق به شما نیست.' });
     }
     const { name, sets, rest, day_index, day_name, focus, sort_order } = req.body;
     if (!name) return res.status(400).json({ error: 'نام حرکت الزامی است.' });
@@ -235,6 +259,12 @@ router.post('/programs/:id/assign', authMiddleware, async (req, res) => {
     );
     if (!prog) return res.status(404).json({ error: 'برنامه یافت نشد.' });
 
+    const athlete = await dbAsync.get(
+      "SELECT id, first_name, last_name FROM users WHERE id = ? AND role = 'athlete'",
+      [athlete_id]
+    );
+    if (!athlete) return res.status(404).json({ error: 'ورزشکار یافت نشد.' });
+
     // Upsert assignment
     await dbAsync.run(
       `INSERT OR REPLACE INTO program_assignments (program_id, athlete_id, assigned_at)
@@ -248,11 +278,7 @@ router.post('/programs/:id/assign', authMiddleware, async (req, res) => {
       [req.user.id, athlete_id]
     );
 
-    const athlete = await dbAsync.get(
-      'SELECT first_name, last_name FROM users WHERE id = ?',
-      [athlete_id]
-    );
-    const name = athlete ? `${athlete.first_name} ${athlete.last_name}` : 'ورزشکار';
+    const name = `${athlete.first_name} ${athlete.last_name}`;
     return res.json({ message: `برنامه برای ${name} ارسال شد.` });
   } catch (err) {
     console.error('Assign error:', err);
@@ -308,8 +334,14 @@ router.post('/sets', authMiddleware, async (req, res) => {
       }
     }
 
-    const exercise = await dbAsync.get('SELECT id FROM exercises WHERE id = ?', [exerciseId]);
+    const exercise = await dbAsync.get('SELECT id, program_id FROM exercises WHERE id = ?', [exerciseId]);
     if (!exercise) return res.status(404).json({ error: 'حرکت یافت نشد.' });
+
+    const assigned = await dbAsync.get(
+      'SELECT id FROM program_assignments WHERE program_id = ? AND athlete_id = ?',
+      [exercise.program_id, req.user.id]
+    );
+    if (!assigned) return res.status(403).json({ error: 'این حرکت به شما اختصاص داده نشده است.' });
 
     const today = new Date().toISOString().slice(0, 10);
     await dbAsync.run(
@@ -364,6 +396,15 @@ router.post('/log', authMiddleware, async (req, res) => {
       return res.status(403).json({ error: 'فقط ورزشکاران می‌توانند لاگ بزنند.' });
     }
     const { exercise_id, done } = req.body;
+    const exercise = await dbAsync.get('SELECT id, program_id FROM exercises WHERE id = ?', [exercise_id]);
+    if (!exercise) return res.status(404).json({ error: 'حرکت یافت نشد.' });
+
+    const assigned = await dbAsync.get(
+      'SELECT id FROM program_assignments WHERE program_id = ? AND athlete_id = ?',
+      [exercise.program_id, req.user.id]
+    );
+    if (!assigned) return res.status(403).json({ error: 'این حرکت به شما اختصاص داده نشده است.' });
+
     const today = new Date().toISOString().slice(0, 10);
 
     const existing = await dbAsync.get(

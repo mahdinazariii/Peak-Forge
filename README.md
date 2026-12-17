@@ -6,7 +6,8 @@ personal records, and a gamification system — with a Free/Premium tier model.
 
 Built as a Software Engineering course project.
 
-> 📋 **مستندات ارائه فاز اول (تحلیل و طراحی):** برای دسترسی به پکیج کامل ارائه فاز اول، داستان‌های کاربر اولویت‌بندی‌شده، نماهای چهارگانه طراحی (UML Use Case, Activity, Architecture, ERD)، پروتوتایپ کلیک‌شده و قرارداد API، سند **[README_PHASE1.md](README_PHASE1.md)** را مطالعه کنید.
+> 📋 **مستندات ارائه فاز اول (تحلیل و طراحی):** **[README_PHASE1.md](README_PHASE1.md)**
+> 🚀 **گزارش و راهنمای ارائه‌ی دوم (پیشرفت پیاده‌سازی، احراز هویت و تست‌ها):** **[README_PHASE2.md](README_PHASE2.md)**
 
 ## Tech Stack
 
@@ -67,10 +68,11 @@ Peak-Forge/
         ├── server.js       # Express bootstrap, mounts /api/* and serves frontend/dist
         ├── db.js           # SQLite connection (PRAGMA foreign_keys=ON), schema init
         ├── game.js         # XP awarding helpers
+        ├── rules.js        # Pure business rules (adherence, XP/level/coins, digit normalization)
         ├── middleware/
-        │   └── auth.js     # JWT sign/verify middleware
+        │   └── auth.js     # JWT sign (with jti)/verify, revoked_tokens check, live role/tier load
         └── routes/
-            ├── auth.js     # signup / login / forgot / reset
+            ├── auth.js     # signup / login / logout / me / forgot / reset
             ├── profile.js  # profile CRUD, weight/body-fat logs, personal records,
             │               # analytics (7-day adherence, measurement series, streak),
             │               # gamification state (GET /game), tier upgrade
@@ -88,7 +90,7 @@ Peak-Forge/
 
 ### Database schema (main tables)
 
-`users` · `athlete_profiles` · `coach_profiles` · `coach_athletes` (link table,
+`users` · `revoked_tokens` · `athlete_profiles` · `coach_profiles` · `coach_athletes` (link table,
 auto-populated when a program/diet is assigned) · `programs` → `exercises` ·
 `diet_plans` → `meals` · `program_assignments` / `diet_assignments` ·
 `exercise_logs` / `meal_logs` (daily ticks, XP-award flags) · `exercise_sets`
@@ -134,6 +136,7 @@ record, 100 ticks) are computed on demand.
 ## Documentation
 
 - **[Presentation 1 Comprehensive Package (مستندات ارائه فاز اول)](README_PHASE1.md)**
+- **[Presentation 2 Progress Package (گزارش و چک‌لیست ارائه دوم)](README_PHASE2.md)**
 - [User stories and acceptance criteria](docs/user-stories.md)
 - [API contract](docs/api.md)
 - [Design views (Use Case, Activity, Architecture, ERD) + hosting rationale](docs/design.md)
@@ -141,12 +144,23 @@ record, 100 ticks) are computed on demand.
 
 ## Testing
 
-Two end-to-end API test scripts run against a live server on port 3000:
+Run the full automated suite (unit, auth/authorization, chat, coach, social, and end-to-end user journey) with a single command (auto-starts a server on port 3000 if not already running):
 
 ```bash
 cd backend
-node test-chat.js    # 23 assertions: chat, forums, priority flow, access control
-node test-coach.js   # 24 assertions: linking, adherence math, caps, detail endpoint
+npm test
+```
+
+Individual suites can also be run against a live server on port 3000:
+
+```bash
+cd backend
+node test-unit.js     # unit tests for pure business rules (rules.js)
+node test-auth.js     # signup, login, logout revocation, password reset & role/ownership permissions
+node test-chat.js     # chat, forums, priority flow, access control
+node test-coach.js    # linking, adherence math, caps, detail endpoint
+node test-social.js   # search, coaching requests, leagues, store, orders, medals
+node test-journey.js  # full primary user workflow + persistence across logout/login
 ```
 
 ## Known Limitations / Next Steps

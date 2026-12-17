@@ -74,18 +74,18 @@ flowchart TD
 ```mermaid
 flowchart LR
     subgraph Browser
-        ui["فرانت: HTML/CSS/Vanilla JS
-        (صفحات free و premium ورزشکار/مربی، api.js مشترک)"]
+        ui["فرانت: React 18 + Vite SPA
+        (AuthPage / AthleteApp / CoachApp، api.js مشترک)"]
     end
     subgraph Server["Node.js + Express (پورت ۳۰۰۰)"]
-        static["سرو فایل‌های استاتیک"]
-        mw["auth middleware: تأیید JWT و نقش"]
-        routes["۶ ماژول route:
-        auth / profile / workouts / diet / chat / coach"]
-        game["game.js: منطق XP"]
+        static["سرو فایل‌های بیلد React (frontend/dist) + SPA fallback"]
+        mw["auth middleware: تأیید JWT، بررسی revoked_tokens و نقش/سطح زنده"]
+        routes["۷ ماژول route:
+        auth / profile / workouts / diet / chat / coach / social"]
+        game["game.js & rules.js: منطق XP و قواعد کسب‌وکار"]
     end
     db[("SQLite — peak_forge.db
-    ۱۶ جدول، PRAGMA foreign_keys=ON")]
+    ۲۱ جدول، PRAGMA foreign_keys=ON")]
 
     ui -- "fetch + Bearer token (JSON)" --> static
     static --> mw
@@ -97,15 +97,14 @@ flowchart LR
 
 انتخاب‌ها و چرایی:
 
-- **Vanilla JS بدون فریم‌ورک فرانت:** پروژه‌ی ترمی با حجم UI محدود؛ بدون بیلد
-  و وابستگی، یادگیری و دفاع آسان‌تر. trade-off: رندر دستی DOM و بدون routing.
+- **React 18 + Vite (بدون پیچیدگی اضافی):** کامپوننت‌های قابل استفاده‌ی مجدد (`SheetModal`, `SearchBox`, `PremiumModal`) و ارتباط متمرکز از طریق `api.js`؛ بیلد نهایی در `frontend/dist` مستقیم توسط Express سرو می‌شود تا دیپلوی تک‌سرویسی ساده بماند.
 - **Express:** سبک و شفاف؛ لایه‌بندی «route → قاعده‌ی کسب‌وکار → دسترسی داده»
-  قابل توضیح است. اعتبارسنجی ورودی داخل روت‌ها، احراز هویت در middleware.
+  قابل توضیح است. اعتبارسنجی ورودی داخل روت‌ها، احراز هویت، ابطال توکن (`revoked_tokens`) و بارگذاری سطح دسترسی زنده در middleware.
 - **SQLite (فایل):** رابطه‌ای است چون موجودیت‌ها به هم وابسته‌اند (کاربر → برنامه →
   حرکت → لاگ)؛ با UNIQUE constraint ها یکپارچگی تضمین می‌شود (مثلاً یک لاگ در روز).
   trade-off: برای دیپلوی به دیسک پایدار نیاز دارد و هم‌زمانی نویسنده محدود است —
   برای مقیاس MVP کافی است.
-- **JWT:** stateless و ساده؛ trade-off: ابطال فوری توکن ممکن نیست (انقضای ۷ روز).
+- **JWT + لیست ابطال (`revoked_tokens`):** سادگی JWT همراه با خروج واقعی در سرور (`POST /api/auth/logout`) و خواندن `role`/`tier` زنده از دیتابیس.
 
 ## ۴) ERD — مدل داده
 

@@ -2,18 +2,10 @@ const express = require('express');
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const { dbAsync } = require('../db');
-const { generateToken, authMiddleware } = require('../middleware/auth');
+const { generateToken, revokeToken, authMiddleware } = require('../middleware/auth');
+const { normalizeDigits } = require('../rules');
 
 const router = express.Router();
-
-// Helper to normalize persian/arabic numbers
-function normalizeDigits(str) {
-  if (!str) return str;
-  return String(str)
-    .replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))
-    .replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))
-    .replace('٫', '.');
-}
 
 // POST /api/auth/signup
 router.post('/signup', async (req, res) => {
@@ -29,11 +21,17 @@ router.post('/signup', async (req, res) => {
       height,
       weight,
       years,
-      cert
+      cert,
+      history,
+      medals
     } = req.body;
 
     if (!role || !email || !password || !first || !last) {
       return res.status(400).json({ error: 'لطفاً فیلدهای الزامی را پر کنید.' });
+    }
+
+    if (String(password).length < 6) {
+      return res.status(400).json({ error: 'رمز عبور باید حداقل ۶ کاراکتر باشد.' });
     }
 
     if (!['athlete', 'coach'].includes(role)) {
@@ -67,14 +65,34 @@ router.post('/signup', async (req, res) => {
       const w = weight ? parseFloat(normalizeDigits(weight)) : null;
       await dbAsync.run(
         `INSERT INTO athlete_profiles (user_id, height, weight) VALUES (?, ?, ?)`,
-        [userId, h, w]
+        [userId, isNaN(h) ? null : h, isNaN(w) ? null : w]
       );
     } else if (role === 'coach') {
       const exp = years ? parseFloat(normalizeDigits(years)) : 0;
+      const certText = cert || history || '';
       await dbAsync.run(
         `INSERT INTO coach_profiles (user_id, experience_years, certifications) VALUES (?, ?, ?)`,
-        [userId, exp, cert || '']
+        [userId, isNaN(exp) ? 0 : exp, certText]
       );
+    }
+
+    // Optional initial medals / honors from signup
+    if (Array.isArray(medals)) {
+      for (const line of medals) {
+        const title = String(line || '').trim().slice(0, 120);
+        if (!title) continue;
+        if (role === 'coach') {
+          await dbAsync.run(
+            'INSERT INTO coach_honors (coach_id, title, detail) VALUES (?, ?, ?)',
+            [userId, title, '']
+          );
+        } else {
+          await dbAsync.run(
+            'INSERT INTO athlete_medals (athlete_id, title, detail) VALUES (?, ?, ?)',
+            [userId, title, '']
+          );
+        }
+      }
     }
 
     const newUser = {
@@ -173,6 +191,17 @@ router.get('/me', authMiddleware, async (req, res) => {
   } catch (err) {
     console.error('Me error:', err);
     return res.status(500).json({ error: 'خطای سرور.' });
+  }
+});
+
+// POST /api/auth/logout — revoke current JWT token server-side
+router.post('/logout', authMiddleware, async (req, res) => {
+  try {
+    await revokeToken(req.token, req.tokenExp);
+    return res.json({ message: 'خروج با موفقیت انجام شد.' });
+  } catch (err) {
+    console.error('Logout error:', err);
+    return res.status(500).json({ error: 'خطای سرور در خروج.' });
   }
 });
 

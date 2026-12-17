@@ -111,14 +111,20 @@ export default function AuthPage({ onAuth, notify }) {
     } else if (n === 3) {
       if (!form.first.trim()) errs.first = "نام را وارد کنید.";
       if (!form.last.trim()) errs.last = "نام خانوادگی را وارد کنید.";
-      const h = num(form.height);
-      if (isNaN(h) || h < 100 || h > 250) errs.height = "قد را بین ۱۰۰ تا ۲۵۰ سانتی‌متر وارد کنید.";
-      const w = num(form.weight);
-      if (isNaN(w) || w < 30 || w > 250) errs.weight = "وزن را بین ۳۰ تا ۲۵۰ کیلوگرم وارد کنید.";
+      if (form.role === "athlete" || form.height.trim()) {
+        const h = num(form.height);
+        if (isNaN(h) || h < 100 || h > 250) errs.height = "قد را بین ۱۰۰ تا ۲۵۰ سانتی‌متر وارد کنید.";
+      }
+      if (form.role === "athlete" || form.weight.trim()) {
+        const w = num(form.weight);
+        if (isNaN(w) || w < 30 || w > 250) errs.weight = "وزن را بین ۳۰ تا ۲۵۰ کیلوگرم وارد کنید.";
+      }
       if (!form.country.trim()) errs.country = "کشور را وارد کنید.";
       if (!form.city.trim()) errs.city = "شهر را وارد کنید.";
-      const y = num(form.years);
-      if (isNaN(y) || y < 0 || y > 60) errs.years = "سال‌های سابقه را (۰ تا ۶۰) وارد کنید.";
+      if (form.role === "coach" || form.years.trim()) {
+        const y = num(form.years);
+        if (isNaN(y) || y < 0 || y > 60) errs.years = "سال‌های سابقه را (۰ تا ۶۰) وارد کنید.";
+      }
       if (!form.terms) errs.terms = "برای ادامه باید قوانین را بپذیرید.";
     }
     setSignErr(errs);
@@ -146,6 +152,7 @@ export default function AuthPage({ onAuth, notify }) {
         country: form.country.trim(),
         city: form.city.trim(),
         years: num(form.years),
+        cert: form.history.trim(),
         history: form.history.trim(),
         medals: form.medals.split("\n").map((s) => s.trim()).filter(Boolean),
       };

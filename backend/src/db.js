@@ -397,6 +397,14 @@ async function initDb() {
     await dbAsync.run(`ALTER TABLE users ADD COLUMN reset_expires DATETIME`);
   } catch (e) { /* column already exists */ }
 
+  // Revoked JWT tokens (populated by POST /api/auth/logout)
+  await dbAsync.run(`
+    CREATE TABLE IF NOT EXISTS revoked_tokens (
+      token_hash TEXT PRIMARY KEY,
+      expires_at DATETIME NOT NULL
+    )
+  `);
+
   // Backfill coach_athletes for assignments made before the auto-link existed
   await dbAsync.run(`
     INSERT OR IGNORE INTO coach_athletes (coach_id, athlete_id)

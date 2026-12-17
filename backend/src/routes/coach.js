@@ -1,6 +1,7 @@
 const express = require('express');
 const { dbAsync } = require('../db');
 const { authMiddleware } = require('../middleware/auth');
+const { computeAdherence } = require('../rules');
 
 const router = express.Router();
 
@@ -16,21 +17,6 @@ const daysAgoIso = (n) => {
 
 const daysBetween = (fromDate, toDate) =>
   Math.max(0, Math.floor((new Date(toDate) - new Date(fromDate)) / 86400000));
-
-// Adherence % = done ticks of last 7 days ÷ exercises/meals in assigned plans
-// (each planned item is expected to be ticked once per week)
-function computeAdherence(expectedEx, doneEx, expectedMeals, doneMeals) {
-  const pct = (expected, done) =>
-    expected > 0 ? Math.min(100, Math.round((done / expected) * 100)) : null;
-  const ex = pct(expectedEx, doneEx);
-  const di = pct(expectedMeals, doneMeals);
-  const parts = [ex, di].filter((x) => x !== null);
-  return {
-    exercise: ex,
-    diet: di,
-    overall: parts.length ? Math.round(parts.reduce((s, x) => s + x, 0) / parts.length) : 0,
-  };
-}
 
 async function getLinkedAthlete(coachId, athleteId) {
   return dbAsync.get(

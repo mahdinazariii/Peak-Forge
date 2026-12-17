@@ -294,10 +294,12 @@ router.post('/requests', authMiddleware, async (req, res) => {
 
 router.post('/requests/:id/cancel', authMiddleware, async (req, res) => {
   try {
-    await dbAsync.run(
+    if (req.user.role !== 'athlete') return res.status(403).json({ error: 'دسترسی فقط برای ورزشکاران.' });
+    const r = await dbAsync.run(
       "UPDATE coaching_requests SET status = 'cancelled' WHERE id = ? AND athlete_id = ? AND status = 'pending'",
       [req.params.id, req.user.id]
     );
+    if (!r.changes) return res.status(404).json({ error: 'درخواست معتبر یافت نشد.' });
     return res.json({ message: 'درخواست لغو شد.' });
   } catch (err) {
     return res.status(500).json({ error: 'خطای سرور.' });
@@ -306,10 +308,12 @@ router.post('/requests/:id/cancel', authMiddleware, async (req, res) => {
 
 router.post('/requests/:id/ack', authMiddleware, async (req, res) => {
   try {
-    await dbAsync.run(
+    if (req.user.role !== 'athlete') return res.status(403).json({ error: 'دسترسی فقط برای ورزشکاران.' });
+    const r = await dbAsync.run(
       'UPDATE coaching_requests SET ack = 1 WHERE id = ? AND athlete_id = ?',
       [req.params.id, req.user.id]
     );
+    if (!r.changes) return res.status(404).json({ error: 'اعلان یافت نشد.' });
     return res.json({ ok: true });
   } catch (err) {
     return res.status(500).json({ error: 'خطای سرور.' });
@@ -508,15 +512,34 @@ router.delete('/store/products/:id', authMiddleware, async (req, res) => {
 
 router.post('/orders', authMiddleware, async (req, res) => {
   try {
-    const items = Array.isArray(req.body.items) ? req.body.items : [];
-    if (!items.length) return res.status(400).json({ error: 'سبد خرید خالی است.' });
-    const total = items.reduce((s, it) => s + (Number(it.price) || 0) * (Number(it.qty) || 0), 0);
+    const rawItems = Array.isArray(req.body.items) ? req.body.items : [];
+    if (!rawItems.length) return res.status(400).json({ error: 'سبد خرید خالی است.' });
+
+    const verifiedItems = [];
+    let total = 0;
+    for (const it of rawItems) {
+      const qty = parseInt(it.qty, 10);
+      if (isNaN(qty) || qty <= 0 || qty > 99) {
+        return res.status(400).json({ error: 'تعداد محصول نامعتبر است.' });
+      }
+      const pid = parseInt(it.pid || it.id, 10);
+      if (!pid) {
+        return res.status(400).json({ error: 'شناسه محصول نامعتبر است.' });
+      }
+      const prod = await dbAsync.get('SELECT id, coach_id, name, price FROM store_products WHERE id = ?', [pid]);
+      if (!prod) {
+        return res.status(404).json({ error: 'محصول موردنظر در فروشگاه یافت نشد.' });
+      }
+      total += prod.price * qty;
+      verifiedItems.push({ pid: prod.id, sid: prod.coach_id, name: prod.name, price: prod.price, qty });
+    }
+
     const tracking = String(100000 + Math.floor(Math.random() * 900000));
     await dbAsync.run(
       'INSERT INTO store_orders (buyer_id, items_json, total, tracking_code) VALUES (?, ?, ?, ?)',
-      [req.user.id, JSON.stringify(items), total, tracking]
+      [req.user.id, JSON.stringify(verifiedItems), total, tracking]
     );
-    return res.status(201).json({ message: 'سفارش ثبت شد.', tracking_code: tracking, total, items });
+    return res.status(201).json({ message: 'سفارش ثبت شد.', tracking_code: tracking, total, items: verifiedItems });
   } catch (err) {
     console.error('POST order error:', err);
     return res.status(500).json({ error: 'خطای سرور.' });
@@ -527,6 +550,7 @@ router.post('/orders', authMiddleware, async (req, res) => {
 
 router.get('/medals', authMiddleware, async (req, res) => {
   try {
+    if (req.user.role !== 'athlete') return res.status(403).json({ error: 'دسترسی فقط برای ورزشکاران.' });
     const medals = await dbAsync.all(
       'SELECT id, title AS t, detail AS s FROM athlete_medals WHERE athlete_id = ? ORDER BY id ASC',
       [req.user.id]
@@ -539,6 +563,7 @@ router.get('/medals', authMiddleware, async (req, res) => {
 
 router.put('/medals', authMiddleware, async (req, res) => {
   try {
+    if (req.user.role !== 'athlete') return res.status(403).json({ error: 'دسترسی فقط برای ورزشکاران.' });
     const list = Array.isArray(req.body.medals) ? req.body.medals : [];
     await dbAsync.run('DELETE FROM athlete_medals WHERE athlete_id = ?', [req.user.id]);
     for (const m of list) {

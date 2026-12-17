@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { apiFetch } from "../api";
+import { apiFetch, saveAuth } from "../api";
 
 export default function PremiumModal({ feature, role, onClose, onUpgraded, notify }) {
   const [loading, setLoading] = useState(false);
@@ -33,6 +33,9 @@ export default function PremiumModal({ feature, role, onClose, onUpgraded, notif
     const res = await apiFetch("/profile/upgrade", { method: "POST" });
     setLoading(false);
     if (res && res.ok) {
+      if (res.data?.token && res.data?.user) {
+        saveAuth(res.data.token, res.data.user);
+      }
       onUpgraded();
       onClose();
       notify("اشتراک Premium فعال شد 🎉");

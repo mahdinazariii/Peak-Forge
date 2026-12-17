@@ -1,7 +1,8 @@
 const express = require('express');
 const { dbAsync } = require('../db');
-const { authMiddleware } = require('../middleware/auth');
+const { generateToken, authMiddleware } = require('../middleware/auth');
 const { addXp, XP, XP_PER_LEVEL } = require('../game');
+const { computeGameStats } = require('../rules');
 
 const router = express.Router();
 
@@ -351,10 +352,8 @@ router.get('/game', authMiddleware, async (req, res) => {
       return res.status(403).json({ error: 'دسترسی فقط برای ورزشکاران.' });
     }
     const row = await dbAsync.get('SELECT xp FROM athlete_game WHERE user_id = ?', [req.user.id]);
-    const xp = row?.xp || 0;
-    const level = Math.floor(xp / XP_PER_LEVEL) + 1;
-    const xpIntoLevel = xp - (level - 1) * XP_PER_LEVEL;
-    const coins = Math.floor(xp / 50);
+    const stats = computeGameStats(row?.xp || 0);
+    const { xp, level, xp_into_level: xpIntoLevel, coins } = stats;
 
     const rankRow = await dbAsync.get(
       `SELECT COUNT(*) + 1 AS rank FROM athlete_game g
@@ -428,7 +427,8 @@ router.post('/upgrade', authMiddleware, async (req, res) => {
       'SELECT id, email, role, tier, first_name, last_name FROM users WHERE id = ?',
       [req.user.id]
     );
-    return res.json({ message: 'اشتراک Premium فعال شد. خوش بیا! 🎉', user });
+    const token = generateToken(user);
+    return res.json({ message: 'اشتراک Premium فعال شد. خوش بیا! 🎉', user, token });
   } catch (err) {
     console.error('POST upgrade error:', err);
     return res.status(500).json({ error: 'خطای سرور.' });

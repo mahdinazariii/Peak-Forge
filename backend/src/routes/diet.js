@@ -87,6 +87,23 @@ router.delete('/plans/:id', authMiddleware, async (req, res) => {
 // GET /api/diet/plans/:id/meals — list meals for a diet plan
 router.get('/plans/:id/meals', authMiddleware, async (req, res) => {
   try {
+    const plan = await dbAsync.get('SELECT id, coach_id FROM diet_plans WHERE id = ?', [req.params.id]);
+    if (!plan) return res.status(404).json({ error: 'برنامه غذایی یافت نشد.' });
+
+    if (req.user.role === 'coach') {
+      if (plan.coach_id !== req.user.id) {
+        return res.status(403).json({ error: 'دسترسی به برنامه‌ی مربی دیگر مجاز نیست.' });
+      }
+    } else {
+      const assigned = await dbAsync.get(
+        'SELECT id FROM diet_assignments WHERE diet_plan_id = ? AND athlete_id = ?',
+        [req.params.id, req.user.id]
+      );
+      if (!assigned) {
+        return res.status(403).json({ error: 'این برنامه غذایی برای شما ارسال نشده است.' });
+      }
+    }
+
     const meals = await dbAsync.all(
       `SELECT * FROM meals WHERE diet_plan_id = ? ORDER BY sort_order ASC, id ASC`,
       [req.params.id]
@@ -103,6 +120,13 @@ router.post('/plans/:id/meals', authMiddleware, async (req, res) => {
   try {
     if (req.user.role !== 'coach') {
       return res.status(403).json({ error: 'فقط مربیان می‌توانند وعده اضافه کنند.' });
+    }
+    const plan = await dbAsync.get(
+      'SELECT id FROM diet_plans WHERE id = ? AND coach_id = ?',
+      [req.params.id, req.user.id]
+    );
+    if (!plan) {
+      return res.status(404).json({ error: 'برنامه غذایی یافت نشد یا متعلق به شما نیست.' });
     }
     const { name, time, items, sort_order, kcal, alt } = req.body;
     if (!name) return res.status(400).json({ error: 'نام وعده الزامی است.' });
@@ -189,6 +213,12 @@ router.delete('/plans/:planId/meals/:mealId', authMiddleware, async (req, res) =
     if (req.user.role !== 'coach') {
       return res.status(403).json({ error: 'دسترسی غیرمجاز.' });
     }
+    const plan = await dbAsync.get(
+      'SELECT id FROM diet_plans WHERE id = ? AND coach_id = ?',
+      [req.params.planId, req.user.id]
+    );
+    if (!plan) return res.status(404).json({ error: 'برنامه غذایی یافت نشد.' });
+
     await dbAsync.run('DELETE FROM meals WHERE id = ? AND diet_plan_id = ?', [req.params.mealId, req.params.planId]);
     return res.json({ message: 'وعده حذف شد.' });
   } catch (err) {
@@ -214,6 +244,12 @@ router.post('/plans/:id/assign', authMiddleware, async (req, res) => {
     );
     if (!plan) return res.status(404).json({ error: 'برنامه یافت نشد.' });
 
+    const athlete = await dbAsync.get(
+      "SELECT id, first_name, last_name FROM users WHERE id = ? AND role = 'athlete'",
+      [athlete_id]
+    );
+    if (!athlete) return res.status(404).json({ error: 'ورزشکار یافت نشد.' });
+
     await dbAsync.run(
       `INSERT OR REPLACE INTO diet_assignments (diet_plan_id, athlete_id, assigned_at)
        VALUES (?, ?, CURRENT_TIMESTAMP)`,
@@ -226,10 +262,7 @@ router.post('/plans/:id/assign', authMiddleware, async (req, res) => {
       [req.user.id, athlete_id]
     );
 
-    const athlete = await dbAsync.get(
-      'SELECT first_name, last_name FROM users WHERE id = ?', [athlete_id]
-    );
-    const name = athlete ? `${athlete.first_name} ${athlete.last_name}` : 'ورزشکار';
+    const name = `${athlete.first_name} ${athlete.last_name}`;
     return res.json({ message: `برنامه غذایی برای ${name} ارسال شد.` });
   } catch (err) {
     console.error('Assign diet error:', err);
@@ -261,6 +294,15 @@ router.post('/log', authMiddleware, async (req, res) => {
       return res.status(403).json({ error: 'فقط ورزشکاران می‌توانند لاگ بزنند.' });
     }
     const { meal_id, done } = req.body;
+    const meal = await dbAsync.get('SELECT id, diet_plan_id FROM meals WHERE id = ?', [meal_id]);
+    if (!meal) return res.status(404).json({ error: 'وعده یافت نشد.' });
+
+    const assigned = await dbAsync.get(
+      'SELECT id FROM diet_assignments WHERE diet_plan_id = ? AND athlete_id = ?',
+      [meal.diet_plan_id, req.user.id]
+    );
+    if (!assigned) return res.status(403).json({ error: 'این وعده به شما اختصاص داده نشده است.' });
+
     const today = new Date().toISOString().slice(0, 10);
 
     const existing = await dbAsync.get(

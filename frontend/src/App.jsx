@@ -81,7 +81,12 @@ export default function App() {
     }
   }
 
-  function handleLogout() {
+  async function handleLogout() {
+    try {
+      if (getToken()) {
+        await apiFetch("/auth/logout", { method: "POST" });
+      }
+    } catch {}
     clearAuth();
     setUser(null);
     setSheetStack([]);
